@@ -102,6 +102,29 @@ describe("login-enhancer", () => {
         expect(submit).toHaveBeenCalledOnce();
     });
 
+    describe("the redirect after signing in", () => {
+        const signInRedirectedTo = async (redirectUrl: string): Promise<unknown> => {
+            globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ errors: false, redirectUrl }) });
+            const form = render(false);
+            await import("./login-enhancer.ts");
+
+            await signIn(form);
+
+            return (window.location.assign as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+        };
+
+        it("follows a redirect inside the store", async () => {
+            expect(await signInRedirectedTo("/checkout/")).toBe("https://shop.test/checkout/");
+        });
+
+        it.each(["https://evil.test/phish", "//evil.test/phish", "javascript:alert(1)"])(
+            "falls back to the form's own redirect instead of %s",
+            async (redirectUrl) => {
+                expect(await signInRedirectedTo(redirectUrl)).toBe("/customer/account");
+            },
+        );
+    });
+
     describe("the checkout context", () => {
         it("is carried to the ajax endpoint when the form says the shopper came from the checkout", async () => {
             const form = render(false);
@@ -193,7 +216,7 @@ describe("login-enhancer", () => {
                     : { ok: true, text: async () => CHALLENGE_PAGE },
             );
 
-        const prepare = async (required: boolean | null, withChallenge = false) => {
+        const prepare = async (required: unknown, withChallenge = false) => {
             const customerData = await import("MageObsidian_ModernFrontend::js/customer-data");
             customerData.__reset();
             if (required !== null) {
@@ -217,6 +240,14 @@ describe("login-enhancer", () => {
             const field = form.querySelector('[data-captcha="user_login"]');
             expect(field).not.toBeNull();
             expect(field!.nextElementSibling?.tagName).toBe("BUTTON");
+        });
+
+        it("shows the field when the challenge state arrives as text", async () => {
+            const { form } = await prepare("1");
+
+            await signIn(form);
+
+            expect(form.querySelector('[data-captcha="user_login"]')).not.toBeNull();
         });
 
         it("leaves the form alone while the platform does not ask for a challenge", async () => {
