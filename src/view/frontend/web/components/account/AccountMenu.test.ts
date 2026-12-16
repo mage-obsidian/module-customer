@@ -2,10 +2,12 @@
 //
 // SPDX-FileCopyrightText: 2026 Jeanmarcos Juarez
 // SPDX-License-Identifier: MIT
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import AccountMenu from "./AccountMenu.vue";
-import { __setSection, __reset } from "../../../../../Test/Js/stubs/customerData.ts";
+import { __setSection, __setStale, __reset } from "../../../../../Test/Js/stubs/customerData.ts";
 
 const URLS = {
     accountUrl: "/customer/account",
@@ -73,6 +75,17 @@ describe("AccountMenu.vue", () => {
 
         expect(wrapper.find("a").exists()).toBe(false);
         expect(wrapper.find("button").exists()).toBe(false);
+    });
+
+    it("renders guest links immediately when customer-data reports clean cold guest state", async () => {
+        __setStale(false);
+        const wrapper = mount(AccountMenu, {
+            props: { ...URLS, registerUrl: "/customer/account/create", signInLabel: "Sign In", createAccountLabel: "Create an Account" },
+        });
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.get("a[href='/customer/account/login']").text()).toBe("Sign In");
+        expect(wrapper.get("a[href='/customer/account/create']").text()).toBe("Create an Account");
     });
 
     // The first render must match the markup the server sent, whatever the browser
@@ -194,5 +207,54 @@ describe("AccountMenu.vue — dismissing the disclosure", () => {
         expect(wrapper.get("button").attributes("aria-expanded")).toBe("true");
 
         wrapper.unmount();
+    });
+});
+
+describe("AccountMenu.vue — header slot reservation", () => {
+    beforeEach(() => __reset());
+
+    it("marks the guest branch as the reserved account slot", async () => {
+        __setSection("customer", {});
+        const wrapper = mount(AccountMenu, { props: { ...URLS, registerUrl: "/customer/account/create" } });
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.element.classList.contains("mo-account-slot")).toBe(true);
+    });
+
+    it("marks the signed-in branch as the same reserved slot", async () => {
+        __setSection("customer", { firstname: "Ada" });
+        const wrapper = mount(AccountMenu, { props: URLS });
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.element.classList.contains("mo-account-slot")).toBe(true);
+    });
+
+    it("keeps the server's pre-paint hint untouched so it can be adopted as is", () => {
+        const wrapper = mount(AccountMenu, { props: URLS });
+
+        expect(wrapper.element.className).toBe(
+            "mo-prepaint-guest whitespace-nowrap font-mono text-eyebrow uppercase tracking-mono text-ink-soft",
+        );
+    });
+});
+
+describe("module.extend.css — header slot reservation", () => {
+    const css = readFileSync(join(process.cwd(), "src/view/frontend/web/css/module.extend.css"), "utf8");
+
+    it("reserves the guest box before paint when data-mo-auth is 0", () => {
+        expect(css).toMatch(/:root\[data-mo-auth="0"\] \.mo-prepaint-guest[^{]*\{[^}]*min-width: var\(--mo-account-guest-width\)/s);
+        expect(css).toMatch(/:root\[data-mo-auth="0"\] \.mo-account-slot/);
+    });
+
+    it("reserves the signed-in box before paint when data-mo-auth is 1, without showing guest text", () => {
+        expect(css).toMatch(/:root\[data-mo-auth="1"\] \.mo-prepaint-guest \{[^}]*visibility: hidden/s);
+        expect(css).toMatch(/:root\[data-mo-auth="1"\] \.mo-prepaint-guest[^{]*\{[^}]*min-width: var\(--mo-account-auth-width\)/s);
+    });
+
+    it("applies the reservation only where the account controls are shown", () => {
+        const reservation = css.slice(css.indexOf("@media (min-width: 40rem)"));
+
+        expect(reservation).toContain(".mo-account-slot");
+        expect(css.slice(0, css.indexOf("@media (min-width: 40rem)"))).not.toMatch(/min-width: var/);
     });
 });

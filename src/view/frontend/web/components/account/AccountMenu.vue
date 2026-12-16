@@ -81,7 +81,10 @@ onMounted(() => {
     hydrated.value = true;
 });
 
-const known = computed(() => hydrated.value && section.value !== null);
+const isKnownGuest = computed(
+    () => typeof customerData.isStale === "function" && !customerData.isStale(),
+);
+const known = computed(() => hydrated.value && (section.value !== null || isKnownGuest.value));
 const isLoggedIn = computed(() => Boolean(section.value?.firstname || section.value?.fullname));
 const displayName = computed(() => section.value?.firstname || props.menuLabel);
 
@@ -118,7 +121,7 @@ onClickOutside(root, () => close(false));
 </script>
 
 <template>
-    <span v-if="known && !isLoggedIn" class="hidden items-center gap-4 sm:inline-flex">
+    <span v-if="known && !isLoggedIn" class="mo-account-slot hidden items-center gap-4 sm:inline-flex">
         <a :href="loginUrl" class="whitespace-nowrap transition-colors hover:text-ink">{{ signInLabel }}</a>
         <a
             v-if="registerUrl"
@@ -127,7 +130,7 @@ onClickOutside(root, () => close(false));
         >{{ createAccountLabel }}</a>
     </span>
 
-    <div v-else-if="known" ref="root" class="relative max-sm:hidden" @keydown.escape="close()">
+    <div v-else-if="known" ref="root" class="mo-account-slot relative max-sm:hidden" @keydown.escape="close()">
         <button
             ref="trigger"
             type="button"
